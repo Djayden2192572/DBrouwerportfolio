@@ -1,0 +1,195 @@
+<!-- Revolver Chamber Interactive Prototype
+Single-file HTML/CSS/JS. Copy into `revolver.html` and open in a browser.
+
+Features:
+- Two-tone background (left: light or chosen color, right: #004aad)
+- Central "revolver chamber" with 6 clickable chambers positioned in a circle
+- Clicking a chamber updates the page text area
+- Buttons use your dark red: #661414
+- Accessible: keyboard focus + Enter/Space activation
+- Easy to change labels/text in the `options` array in JS
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>About Me</title>
+<style>
+  :root{
+    --blue: #004aad;
+    --red: #661414;
+    --bg-light: #f5f5f5; /* change if you prefer warm gold or dark navy */
+    --chamber-size: 420px;
+    --slot-size: 90px;
+    --content-width: 720px;
+    --accent-glow: rgba(246,200,80,0.12);
+  }
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  /* split background: left is chosen (light), right is dark blue */
+  body{
+    background: linear-gradient(to right, var(--bg-light) 50%, var(--blue) 50%);
+    display:flex;align-items:center;justify-content:center;gap:48px;padding:40px;
+    color:#111;
+  }
+
+  .container{
+    width:100%;max-width:1200px;display:flex;gap:36px;align-items:center;justify-content:center;
+  }
+
+  /* Left: chamber */
+  .hero-left{
+    width:calc(var(--chamber-size) + 40px);display:flex;align-items:center;justify-content:center;position:relative;
+  }
+
+  .chamber{
+    width:var(--chamber-size);height:var(--chamber-size);border-radius:50%;background:linear-gradient(180deg,#0b2a63,#00204a);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 8px 20px rgba(255,255,255,0.03);
+    display:grid;place-items:center;position:relative;transform:translateZ(0);
+  }
+
+  .chamber::after{
+    /* central axis */
+    content:'';position:absolute;width:20%;height:20%;border-radius:50%;background:rgba(255,255,255,0.06);backdrop-filter: blur(1px);
+  }
+
+  .slots{
+    position:absolute;inset:0;display:block;pointer-events:none;
+  }
+
+  /* each slot is positioned by math in JS (transform rotate + translate) */
+  .slot{
+    position:absolute;left:50%;top:50%;width:var(--slot-size);height:var(--slot-size);
+    margin-left: calc(var(--slot-size) / -2);margin-top: calc(var(--slot-size) / -2);
+    border-radius:14px;display:flex;align-items:center;justify-content:center;pointer-events:auto;
+    transition:transform 260ms cubic-bezier(.2,.9,.3,1), box-shadow 200ms, opacity 200ms;
+    transform-origin:50% calc(50% + 170px);
+  }
+
+  .slot button{
+    width:100%;height:100%;border-radius:12px;border:2px solid rgba(0,0,0,0.28);background:linear-gradient(180deg, var(--red), #4e0f0f);
+    color:#fff;font-weight:600;cursor:pointer;outline:none;padding:8px;text-align:center;pointer-events:auto;
+    box-shadow: 0 8px 18px rgba(102,20,20,0.25), 0 1px 0 rgba(255,255,255,0.02) inset;
+    display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1.1;
+  }
+  .slot button:focus{box-shadow:0 12px 30px rgba(246,80,60,0.18);transform:translateY(-4px) scale(1.02);} 
+  .slot button:hover{transform:translateY(-4px);} 
+
+  /* selected state */
+  .slot[data-selected="true"] button{box-shadow: 0 14px 36px rgba(246,80,60,0.28), inset 0 2px 0 rgba(255,255,255,0.03);}
+
+  /* subtle numbers around chamber */
+  .rim{
+    position:absolute;inset:0;border-radius:50%;pointer-events:none;box-shadow: 0 0 0 6px rgba(255,255,255,0.02) inset;
+  }
+
+  /* Right: content */
+  .hero-right{width:var(--content-width);max-width:48%;min-width:320px;padding:28px;border-radius:16px;box-shadow:0 10px 30px rgba(2,6,23,0.35);background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));backdrop-filter: blur(6px);}
+  .title{font-size:22px;font-weight:700;color:#fff;margin:0 0 10px 0;}
+  .subtitle{color:rgba(255,255,255,0.85);margin:0 0 18px 0;font-weight:500}
+  .content-box{background:rgba(255,255,255,0.02);padding:18px;border-radius:12px;color:#fff;min-height:160px;display:flex;align-items:flex-start;}
+
+  /* Make text readable on the blue side by adding a faint left-border if background is dark */
+  @media (max-width:980px){
+    body{padding:20px}
+    .container{flex-direction:column}
+    .hero-right{max-width:100%;width:100%}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero-left">
+      <div class="chamber" role="application" aria-label="Options chamber">
+        <div class="rim"></div>
+        <div class="slots" id="slots"></div>
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <h1 class="title">Choose an option</h1>
+      <div class="subtitle">Click a chamber to change the page text</div>
+      <div class="content-box" id="contentBox">Select a slot in the chamber to see the text here.</div>
+    </div>
+  </div>
+
+<script>
+  // Options that appear in the chamber and the text they set
+  // Edit these to change labels and the content that appears on click
+  const options = [
+    {label: 'Intro', text: 'This is the About section. Add any content or HTML here to describe your site.'},
+    {label: 'Personal Information', text: 'Start the experience — detailed instructions, sign-in links, or CTA go here.'},
+    {label: 'Qualities', text: 'A gallery or portfolio content can appear here. Replace with images or markup.'},
+    {label: 'Interests', text: 'Documentation, help, or rules for your project. Use links or rich text if needed.'},
+    {label: 'Music', text: 'Contact details: email, socials, or a small contact form can be placed here.'},
+    {label: 'Films', text: 'An interactive demo or a short description of the feature you want to show.'}
+  ];
+
+  const slotsEl = document.getElementById('slots');
+  const contentBox = document.getElementById('contentBox');
+
+  // create slot elements positioned evenly around the circle
+  const N = options.length;
+  const radius = 160; // how far from center the slots sit
+
+  options.forEach((opt, i) => {
+    const angle = (i / N) * Math.PI * 2 - Math.PI / 2; // start at top
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.style.transform = `translate(${x}px, ${y}px)`;
+    slot.setAttribute('role','button');
+    slot.setAttribute('tabindex','0');
+    slot.setAttribute('aria-label', opt.label);
+
+    const btn = document.createElement('button');
+    btn.innerText = opt.label;
+    btn.dataset.index = i;
+
+    // click handler
+    btn.addEventListener('click', (e) => selectOption(i));
+    // keyboard accessibility
+    slot.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectOption(i); }
+    });
+
+    slot.appendChild(btn);
+    slotsEl.appendChild(slot);
+  });
+
+  // initial selection
+  let selected = null;
+  function selectOption(index){
+    const slotNodes = Array.from(document.querySelectorAll('.slot'));
+    slotNodes.forEach((s, idx) => {
+      const isSel = idx === index;
+      s.setAttribute('data-selected', isSel ? 'true' : 'false');
+      s.querySelector('button').setAttribute('aria-pressed', isSel ? 'true' : 'false');
+    });
+
+    selected = index;
+    // update content (safe plain text)
+    contentBox.textContent = options[index].text;
+
+    // small animation: rotate the whole chamber so selected slot is at top
+    const angle = (index / N) * 360;
+    const chamber = document.querySelector('.chamber');
+    chamber.style.transition = 'transform 600ms cubic-bezier(.2,.9,.3,1)';
+    chamber.style.transform = `rotate(${-angle}deg)`;
+
+    // compensate buttons so labels remain upright
+    document.querySelectorAll('.slot').forEach((slot, idx) => {
+      const innerBtn = slot.querySelector('button');
+      innerBtn.style.transform = `rotate(${angle}deg)`; // keep text readable
+    });
+  }
+
+  // optional: set first option active on load
+  selectOption(0);
+
+</script>
+</body>
+</html>
